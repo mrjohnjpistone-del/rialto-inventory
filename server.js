@@ -680,7 +680,7 @@ function loginPage(msg) {
     (msg ? '<p class="err">' + esc(msg) + '</p>' : '') +
     '<form method="post" action="/login"><label>Crew code<input name="key" autocomplete="off" autocapitalize="characters" required autofocus></label>' +
     '<input type="hidden" name="next" value=""><button class="btn big">Start</button></form>' +
-    '<p class="muted">No code? Ask whoever runs the inventory, or scan the crew poster.</p>' +
+    '<p class="muted">No code? Ask whoever runs the inventory, or scan the crew poster. Owners: the master admin code works in this box too.</p>' +
     '<hr style="border:0;border-top:1px solid var(--line);margin:22px 0"><h2>Department heads</h2>' +
     '<form method="post" action="/login"><input type="hidden" name="mode" value="admin">' +
     '<label>Username<input name="user" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>' +
@@ -734,9 +734,11 @@ const server = http.createServer(async (req, res) => {
         user = s(f.get('user'), 40).toLowerCase(); password = String(f.get('password') || '').slice(0, 200);
       } else { const b = await readBody(req); key = s(b.key, 80).toUpperCase(); user = s(b.user, 40).toLowerCase(); password = String(b.password || '').slice(0, 200); }
       const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/';
+      // The master admin code typed in the password box (any username) signs in as owner, same as the code box.
+      if (user && password.trim().toUpperCase() === store.settings.admin_key.toUpperCase()) { key = password.trim().toUpperCase(); user = ''; }
       if (user) {
         if (!restoreDone) return p === '/login' ? sendHtml(res, loginPage('Starting up. Try again in a few seconds.'), 503) : sendJson(res, 503, { error: 'Starting up. Try again in a few seconds.', starting: true });
-        const a = store.admins.find((x) => x.user === user);
+        const a =store.admins.find((x) => x.user === user);
         const okPw = a && hashPw(password, a.salt) === a.hash;
         if (!okPw) {
           loginFailed(ip);

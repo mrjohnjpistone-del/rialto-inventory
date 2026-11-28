@@ -89,6 +89,7 @@ const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////
 
     // admin
     r = await call('POST', '/api/login', { key: 'ADMIN-TESTKEY' }); cookie = (r.h.get('set-cookie') || '').split(';')[0]; ok(r.j.role === 'admin', 'admin login');
+    { const r2 = await call('POST', '/api/login', { user: 'Jay', password: 'admin-testkey' }); ok(r2.s === 200 && r2.j.role === 'admin', 'master code in password box signs in as owner (any username)'); }
     r = await call('GET', '/poster'); ok(r.t.includes('/join?k=CREW-TEST'), 'poster has join link');
     r = await call('DELETE', '/api/items/FURN-0001'); ok(r.s === 200, 'admin delete');
     r = await call('POST', '/api/items', { name: 'New chair', category: 'Furniture' }); ok(r.j.item.code === 'FURN-0002', 'removed code is never reissued: ' + r.j.item.code);
