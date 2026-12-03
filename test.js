@@ -101,6 +101,9 @@ const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////
     r = await call('GET', '/api/data'); const hat = r.j.items.find((i) => i.name === 'Top hat');
     ok(hat && hat.code === 'HAT-0001' && hat.category === 'Hats' && hat.qty === 3 && r.j.settings.departments.length === 16, 'import maps dept code + qty');
     r = await call('POST', '/api/settings', { departments: [{ p: 'PROP', name: 'Props', color: '#f2c200' }] }); ok(r.s === 400 && /COST/.test(r.j.error), 'cannot drop a department that has items');
+    { const ds = (await call('GET', '/api/data')).j.settings.departments; ok(new Set(ds.map((d) => d.color.toLowerCase())).size === ds.length, 'every default department has its own colour');
+      const dup = ds.map((d) => Object.assign({}, d)); dup.find((d) => d.p === 'SND').color = dup.find((d) => d.p === 'COST').color;
+      r = await call('POST', '/api/settings', { departments: dup }); ok(r.s === 400 && /same colour/.test(r.j.error), 'two departments cannot share a colour'); }
 
     // SSE
     const ctrl = new AbortController(); let got = '';

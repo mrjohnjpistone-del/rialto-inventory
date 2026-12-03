@@ -56,21 +56,21 @@ const BACKUP_KEY       = process.env.BACKUP_KEY || '';
 // tape, lamps, batteries, makeup, yardage) are not tagged; their shelf or bin is (LOC).
 const DEFAULT_DEPTS = [
   { p: 'COST', name: 'Costumes',                      room: 'Costume shop',  color: '#1d4ed8' },
-  { p: 'WIG',  name: 'Wigs & hair',                   room: 'Costume shop',  color: '#6b3fa0' },
-  { p: 'HAT',  name: 'Hats',                          room: 'Costume shop',  color: '#6b3fa0' },
+  { p: 'WIG',  name: 'Wigs & hair',                   room: 'Costume shop',  color: '#6d28d9' },
+  { p: 'HAT',  name: 'Hats',                          room: 'Costume shop',  color: '#f472b6' },
   { p: 'SHOE', name: 'Shoes & boots',                 room: 'Costume shop',  color: '#ffd400' },
   { p: 'ACC',  name: 'Accessories & jewelry',         room: 'Costume shop',  color: '#d71920' },
   { p: 'PROP', name: 'Props & set dressing',          room: 'Prop room',     color: '#16a34a' },
-  { p: 'FURN', name: 'Furniture',                     room: 'Scene storage', color: '#2e7d32' },
-  { p: 'SET',  name: 'Set pieces, flats & platforms', room: 'Scene storage', color: '#2e7d32' },
-  { p: 'DRAP', name: 'Drapes & soft goods',           room: 'Soft goods',    color: '#1a2a5e' },
-  { p: 'LITE', name: 'Lighting',                      room: 'Lighting & sound', color: '#1e73be' },
-  { p: 'SND',  name: 'Sound & video',                 room: 'Lighting & sound', color: '#1e73be' },
+  { p: 'FURN', name: 'Furniture',                     room: 'Scene storage', color: '#8b5a2b' },
+  { p: 'SET',  name: 'Set pieces, flats & platforms', room: 'Scene storage', color: '#d2b48c' },
+  { p: 'DRAP', name: 'Drapes & soft goods',           room: 'Soft goods',    color: '#7a1f3d' },
+  { p: 'LITE', name: 'Lighting',                      room: 'Lighting & sound', color: '#a3e635' },
+  { p: 'SND',  name: 'Sound & video',                 room: 'Lighting & sound', color: '#06b6d4' },
   { p: 'RIG',  name: 'Rigging & hardware',            room: 'Shop & rigging', color: '#616161' },
-  { p: 'TOOL', name: 'Tools',                         room: 'Shop & rigging', color: '#616161' },
+  { p: 'TOOL', name: 'Tools',                         room: 'Shop & rigging', color: '#c026d3' },
   { p: 'BOOK', name: 'Scripts & prompt books',        room: 'Stage management', color: '#ea580c' },
   { p: 'FOH',  name: 'Office & front of house',       room: 'Lobby & office', color: '#ffffff' },
-  { p: 'LOAN', name: 'Borrowed / rented (not ours)',  room: 'Return to owner', color: '#c62828' },
+  { p: 'LOAN', name: 'Borrowed / rented (not ours)',  room: 'Return to owner', color: '#6b7a1f' },
 ];
 const LOC_PREFIX = 'LOC';
 const STATUSES = ['Available', 'Checked out', 'In a show', 'Needs repair', 'Missing', 'Retired'];
@@ -1269,6 +1269,8 @@ const server = http.createServer(async (req, res) => {
           const color = /^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : '#616161';
           seen.add(pfx); out.push({ p: pfx, name, room: s(x.room, 60), color });
         }
+        // Every department (and LOC places, black) must have its own sticker colour.
+        const byColor = {}; for (const d of out) { const c = d.color.toLowerCase(); if (c === '#111111' || byColor[c]) return sendJson(res, 400, { error: d.name + ' has the same colour as ' + (byColor[c] || 'places (black)') + '. Pick a different colour.' }); byColor[c] = d.name; }
         const used = new Set(store.items.map((i) => prefixOf(i.code)));
         const missing = [...used].filter((u) => !seen.has(u) && store.settings.departments.some((d) => d.p === u));
         if (missing.length) return sendJson(res, 400, { error: 'Items still use ' + missing.join(', ') + '. Keep those departments.' });
