@@ -870,8 +870,9 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       if (b.needs_details && !s(b.name, 120)) b.name = 'Details needed';
       if (!s(b.name, 120)) return sendJson(res, 400, { error: 'Give the item a name.' });
+      // A script with no show picked is its own show (the play's title), never someone else's.
       if (!b.needs_details && bookNeedsShow(b.code ? prefixOf(normCode(b.code) || '') : (deptByName(b.category) || {}).p, b.roles))
-        return sendJson(res, 400, { error: 'Prompt books and scripts belong to a show: pick the show.' });
+        b.roles = [{ show: s(b.name, 120), character: '' }];
       let code = b.code ? normCode(b.code) : '';
       let dept;
       if (b.code) {
@@ -906,8 +907,10 @@ const server = http.createServer(async (req, res) => {
       if (method === 'PATCH' && !sub) {
         const b = await readBody(req);
         const prevLoc = item.location;
-        if (!item.needs_details && Object.prototype.hasOwnProperty.call(b, 'roles') && bookNeedsShow(prefixOf(item.code), b.roles))
-          return sendJson(res, 400, { error: 'Prompt books and scripts belong to a show: pick the show.' });
+        if (Object.prototype.hasOwnProperty.call(b, 'roles') && bookNeedsShow(prefixOf(item.code), b.roles)) {
+          const t = s(b.name, 120) || item.name;
+          b.roles = t && t !== 'Details needed' ? [{ show: t, character: '' }] : [];
+        }
         const changed = applyFields(item, b);
         if (item.auto_fields) item.auto_fields = item.auto_fields.filter((f) => !Object.prototype.hasOwnProperty.call(b, f));
         if (item.needs_details && changed.includes('name') && item.name !== 'Details needed') { delete item.needs_details; changed.push('details added'); }

@@ -246,12 +246,12 @@ const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////
     await call('DELETE', '/api/items/FURN-0050'); await call('DELETE', '/api/items/FURN-0051');
 
     // Prompt books always belong to a show
-    r = await call('POST', '/api/items', { code: 'BOOK-0001', name: 'SM prompt book' });
-    ok(r.s === 400 && /show/.test(r.j.error), 'a prompt book without a show is refused');
+    r = await call('POST', '/api/items', { code: 'BOOK-0009', name: 'SM prompt book' });
+    ok(r.s === 200 && r.j.item.roles.length === 1 && r.j.item.roles[0].show === 'SM prompt book', 'a script without a show becomes its own show: ' + JSON.stringify(r.j));
     r = await call('POST', '/api/items', { code: 'BOOK-0001', name: 'A Few Good Men — Stage manager book', roles: [{ show: 'A Few Good Men', character: '' }] });
     ok(r.s === 200 && r.j.item.category === 'Scripts & prompt books', 'a prompt book with its show saves: ' + (r.j.error || ''));
     r = await call('PATCH', '/api/items/BOOK-0001', { roles: [] });
-    ok(r.s === 400, 'cannot take the show off a prompt book');
+    ok(r.s === 200 && r.j.item.roles[0].show === 'A Few Good Men — Stage manager book', 'clearing the show makes the script its own show');
     r = await call('POST', '/api/items', { code: 'BOOK-0002', needs_details: true });
     ok(r.s === 200, 'phone photo-only save of a book sticker still works');
     await call('DELETE', '/api/items/BOOK-0001'); await call('DELETE', '/api/items/BOOK-0002');
@@ -337,7 +337,7 @@ const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////
     aud = start(AUD, { PORT: AUD_PORT, DATA_DIR: audDir, BLOB_KEY: BLOB, STAFF_KEY: 'x', WARM_URLS: '' });
     await up('http://localhost:' + AUD_PORT + '/health');
     for (let i = 0; i < 40 && r.s === 503; i++) { await wait(1000); r = await call('GET', '/api/data'); }
-    ok(r.s === 200 && r.j.items.length === 46 && !r.j.items.some((i) => i.name === 'Should not land'), 'full inventory restored after mirror came back: ' + (r.j && r.j.items.length) + ' ' + (r.j && r.j.items.map((i) => i.code).filter((c) => /COST-004/.test(c)).join(' ')));
+    ok(r.s === 200 && r.j.items.length === 47 && !r.j.items.some((i) => i.name === 'Should not land'), 'full inventory restored after mirror came back: ' + (r.j && r.j.items.length) + ' ' + (r.j && r.j.items.map((i) => i.code).filter((c) => /COST-004/.test(c)).join(' ')));
 
     // Brand-new install with no backup configured: admin sign-in form must work (regression: no secret → 500)
     const solo = start(__dirname, { PORT: 3913, DATA_DIR: path.join(tmp, 'solo'), CREW_KEY: 'CREW-SOLO', ADMIN_KEY: 'ADMIN-SOLOKEY' });
