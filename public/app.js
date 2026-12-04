@@ -44,6 +44,24 @@
     document.body.appendChild(b);
   }
   function upsert(item) { const i = D.items.findIndex((x) => x.code === item.code); if (i >= 0) D.items[i] = item; else D.items.push(item); }
+  // One copy per place code. The live update can land before the add's own reply, so a plain push showed new places twice.
+  function upsertLoc(l) { const i = D.locations.findIndex((x) => x.code === l.code); if (i >= 0) D.locations[i] = l; else D.locations.push(l); }
+  // Place chooser: pick from the list, or type a place (an existing name, or a new one, which gets added). No sticker scan needed.
+  function placeField(sel, keep) {
+    const ls = D.locations.filter((x) => !keep || keep(x)).sort((a, b) => locPath(a.code).localeCompare(locPath(b.code)));
+    return '<label>Pick a place<select id="pfSel">' + opts(ls.map((x) => [x.code, locPath(x.code)]), sel || '', '— Pick from the list —') + '</select></label>' +
+      '<label>…or type a place <span class="muted small">(a new name is added as a new place)</span><input id="pfTxt" list="pfList" autocomplete="off" placeholder="e.g. Upstairs Right"></label>' +
+      '<datalist id="pfList">' + ls.map((x) => '<option value="' + esc(x.name) + '">').join('') + '</datalist>';
+  }
+  async function placeValue(m) {
+    const t = $('#pfTxt', m).value.trim().replace(/\s+/g, ' ');
+    if (!t) return $('#pfSel', m).value;
+    const lc = t.toLowerCase();
+    const hit = D.locations.find((x) => x.name.toLowerCase() === lc || x.code.toLowerCase() === lc || locPath(x.code).toLowerCase() === lc);
+    if (hit) return hit.code;
+    const r = await api('POST', '/api/locations', { name: t, area: '' });
+    upsertLoc(r.loc); toast('New place added: ' + r.loc.name, 'good'); return r.loc.code;
+  }
   const item = (c) => D.items.find((x) => x.code === c) || D.items.find((x) => (x.aliases || []).includes(c));
   const depts = () => D.settings.departments;
   const deptOf = (code) => depts().find((d) => d.p === String(code).split('-')[0]);
@@ -111,7 +129,7 @@
         let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
         if (m.t === 'item') upsert(m.item);
         else if (m.t === 'del') D.items = D.items.filter((x) => x.code !== m.code);
-        else if (m.t === 'loc') { const i = D.locations.findIndex((x) => x.code === m.loc.code); if (i >= 0) D.locations[i] = m.loc; else D.locations.push(m.loc); }
+        else if (m.t === 'loc') upsertLoc(m.loc);
         else if (m.t === 'shows') D.shows = m.shows;
         else if (m.t === 'reload' || m.t === 'settings') await load();
         if (!editing && !scanner && !typing()) render(true);
@@ -534,26 +552,25 @@
   }
   function checkin(it) {
     modal('<h2>Returned: ' + esc(it.name) + '</h2><p class="muted">Where is it going back to?</p>' +
-      '<label>Place<select id="lc">' + locOpts(it.location) + '</select></label>' +
+      placeField(it.location) +
       '<button class="btn ok big" id="ok">Check in</button><button class="btn alt big" id="sc" style="margin-top:8px">Scan the shelf sticker instead</button>' +
       '<button type="button" class="btn alt big" data-close style="margin-top:8px">Cancel</button>',
     (m, close) => {
-      $('#ok', m).onclick = async () => { close(); await act(it.code, { action: 'checkin', location: $('#lc', m).value }, 'Checked in'); };
+      $('#ok', m).onclick = async () => { let v; try { v = await placeValue(m); } catch (er) { return toast(er.message, 'bad'); } close(); await act(it.code, { action: 'checkin', location: v }, 'Checked in'); };
       $('#sc', m).onclick = () => { close(); openScanner({ mode: 'pickLoc', prompt: 'Scan the shelf / rack / bin sticker', onLoc: (l) => act(it.code, { action: 'checkin', location: l.code }, 'Checked in to ' + l.name) }); };
     });
   }
   function moveItem(it) {
     modal('<h2>Where is ' + esc(it.name) + ' now?</h2>' +
-      '<button class="btn big" id="sc">⌗ Scan the shelf / bin sticker</button><p class="muted" style="text-align:center;margin:12px 0">or pick it</p>' +
-      '<label>Place<select id="lc">' + locOpts(it.location) + '</select></label>' +
+      placeField(it.location) +
       '<label>Spot within it (optional)<input id="sub" placeholder="e.g. top shelf, left end" value="' + esc(it.sublocation || '') + '"></label>' +
       (linked(it).length ? '<label class="check" style="margin:0 0 12px"><input type="checkbox" id="mvLinked" checked> Also move ' + esc(linked(it).map((o) => o.name).join(', ')) + '</label>' : '') +
-      '<button class="btn blue big" id="ok">Save place</button>' + (it.location ? '<button type="button" class="btn alt big" id="tout" style="margin-top:8px">Take it out of ' + esc(locName(it.location)) + ' (no place yet)</button>' : '') +
+      '<button class="btn blue big" id="ok">Save place</button><button type="button" class="btn alt big" id="sc" style="margin-top:8px">⌗ Scan the shelf / bin sticker instead</button>' + (it.location ? '<button type="button" class="btn alt big" id="tout" style="margin-top:8px">Take it out of ' + esc(locName(it.location)) + ' (no place yet)</button>' : '') +
       '<button type="button" class="btn alt big" data-close style="margin-top:8px">Cancel</button>',
     (m, close) => {
       if ($('#tout', m)) $('#tout', m).onclick = () => { close(); takeOut([it.code]); };
       const alsoLinked = async (dest) => { if (dest && $('#mvLinked', m) && $('#mvLinked', m).checked) await moveMany(linked(it).map((o) => o.code), dest).catch(() => {}); };
-      $('#ok', m).onclick = async () => { const dest = $('#lc', m).value; const take = $('#mvLinked', m) && $('#mvLinked', m).checked; close();
+      $('#ok', m).onclick = async () => { let dest; try { dest = await placeValue(m); } catch (er) { return toast(er.message, 'bad'); } if (!dest) return toast('Pick a place or type one.', 'bad'); const take = $('#mvLinked', m) && $('#mvLinked', m).checked; close();
         await act(it.code, { action: 'move', location: dest, sublocation: $('#sub', m).value }, 'Place saved'); if (take && dest) await moveMany(linked(it).map((o) => o.code), dest).catch(() => {}); };
       $('#sc', m).onclick = () => { const take = $('#mvLinked', m) && $('#mvLinked', m).checked; close();
         openScanner({ mode: 'pickLoc', prompt: 'Scan the shelf / rack / bin sticker', onLoc: async (l) => { await act(it.code, { action: 'move', location: l.code }, 'Now at ' + l.name); if (take) await moveMany(linked(it).map((o) => o.code), l.code).catch(() => {}); } }); };
@@ -663,10 +680,10 @@
     toast(r.moved + ' item' + (r.moved === 1 ? '' : 's') + ' moved into ' + locName(dest) + ' ✓', 'good'); return r;
   }
   function pickPlace(title, onPick) {
-    modal('<h2>' + esc(title) + '</h2><label>Place<select id="pp2">' + opts(D.locations.slice().sort((a, b) => locPath(a.code).localeCompare(locPath(b.code))).map((x) => [x.code, locPath(x.code)]), LS.get('lastMoveTo', ''), 'Pick a place') + '</select></label>' +
+    modal('<h2>' + esc(title) + '</h2>' + placeField(LS.get('lastMoveTo', '')) +
       '<button class="btn big" id="ppOk">Move them</button><button class="btn alt big" id="ppScan" style="margin-top:8px">⌗ Scan the bag / bin / shelf sticker</button><button class="btn alt big" data-close style="margin-top:8px">Cancel</button>',
     (m, close) => {
-      $('#ppOk', m).onclick = () => { const v = $('#pp2', m).value; if (!v) return toast('Pick a place.', 'bad'); LS.set('lastMoveTo', v); close(); onPick(v); };
+      $('#ppOk', m).onclick = async () => { let v; try { v = await placeValue(m); } catch (er) { return toast(er.message, 'bad'); } if (!v) return toast('Pick a place.', 'bad'); LS.set('lastMoveTo', v); close(); onPick(v); };
       $('#ppScan', m).onclick = () => { close(); openScanner({ mode: 'pickLoc', prompt: 'Scan the bag / bin / shelf sticker', onLoc: (x) => { LS.set('lastMoveTo', x.code); onPick(x.code); } }); };
     });
   }
@@ -1213,7 +1230,7 @@
       }).join('') + '</div>' + (ls.length ? '' : '<div class="card empty">No places yet. Start with the big ones: each room, then each rack or shelf unit.</div>');
     $('#lf').onsubmit = async (e) => {
       e.preventDefault();
-      try { const r = await api('POST', '/api/locations', { name: $('#ln').value, area: $('#la').value, parent: $('#lp').value }); D.locations.push(r.loc); toast('Added ' + r.loc.name, 'good'); LS.set('lastArea', $('#la').value); render(); }
+      try { const r = await api('POST', '/api/locations', { name: $('#ln').value, area: $('#la').value, parent: $('#lp').value }); upsertLoc(r.loc); toast('Added ' + r.loc.name, 'good'); LS.set('lastArea', $('#la').value); render(); }
       catch (er) { toast(er.message, 'bad'); }
     };
     const la = $('#la'); if (la) la.value = LS.get('lastArea', '');
@@ -1236,22 +1253,29 @@
           D.items.filter((i) => i.location === k.code).length + ' items</div></div></a>').join('') + '</div>' : '') +
       '<div class="sect"><h2>' + here.length + ' item' + (here.length === 1 ? '' : 's') + ' here</h2></div>' +
       '<div class="list">' + here.map((i) => selRow(i)).join('') + '</div>' + (here.length ? '' : '<div class="card empty">Nothing recorded here yet.</div>') +
-      (D.role === 'admin' && !here.length ? '<button class="btn alt sm" id="dl" style="margin-top:16px;color:var(--bad)">Delete this place</button>' : '');
+      (D.role === 'admin' ? '<button class="btn alt sm" id="dl" style="margin-top:16px;color:var(--bad)">Delete this place</button>' : '');
     $('#addHere').onclick = (e) => { e.preventDefault(); const st = LS.get('sticky', {}); st.location = code; LS.set('sticky', st); go('/add'); };
     $('#pl').onclick = () => printCodes([code], 'locations');
     $('#pickIn').onclick = () => pickItemsInto(l);
     $('#addBag').onclick = async () => {
       const n = prompt('Name the bag or box going into ' + l.name + ' (e.g. "' + l.name + ' – Belt bag")', l.name + ' – '); if (!n || !n.trim() || n.trim() === l.name + ' –') return;
-      try { const r = await api('POST', '/api/locations', { name: n.trim(), area: l.area || '', parent: code }); D.locations.push(r.loc);
+      try { const r = await api('POST', '/api/locations', { name: n.trim(), area: l.area || '', parent: code }); upsertLoc(r.loc);
         go('/l/' + r.loc.code); toast(r.loc.name + ' is inside ' + l.name + '. Print its stickers, then put items in.', 'good'); }
       catch (er) { toast(er.message, 'bad'); }
     };
-    $('#mvBin').onclick = () => modal('<h2>Where is ' + esc(l.name) + '?</h2><p class="muted small">Pick the shelf, rack or room it sits in, or scan that place\'s sticker.</p>' +
-      '<label>Place<select id="bp">' + opts(D.locations.filter((x) => x.code !== code && !inPlace(x.code, code)).sort((a, b) => a.name.localeCompare(b.name)).map((x) => [x.code, locPath(x.code)]), l.parent || '', '— Not inside another place —') + '</select></label>' +
+    $('#mvBin').onclick = () => modal('<h2>Where is ' + esc(l.name) + '?</h2><p class="muted small">Pick the shelf, rack or room it sits in, or type its name. No sticker needed.</p>' +
+      placeField(l.parent || '', (x) => x.code !== code && !inPlace(x.code, code)) +
+      (l.parent ? '<label class="check" style="margin:0 0 12px"><input type="checkbox" id="bpNone"> Not inside another place</label>' : '') +
       '<button class="btn big" id="bpOk">Save</button><button class="btn alt big" id="bpScan" style="margin-top:8px">⌗ Scan the shelf / room sticker</button><button class="btn alt big" data-close style="margin-top:8px">Cancel</button>',
     (m, close) => {
       const save = async (parent) => { try { const r = await api('PATCH', '/api/locations/' + code, { parent }); Object.assign(l, r.loc); close(); render(true); toast(parent ? l.name + ' is now in ' + locName(parent) : 'Saved', 'good'); } catch (er) { toast(er.message, 'bad'); } };
-      $('#bpOk', m).onclick = () => save($('#bp', m).value);
+      $('#bpOk', m).onclick = async () => {
+        if ($('#bpNone', m) && $('#bpNone', m).checked) return save('');
+        let v; try { v = await placeValue(m); } catch (er) { return toast(er.message, 'bad'); }
+        if (!v) return toast('Pick a place or type one.', 'bad');
+        if (v === code) return toast('A place cannot be inside itself.', 'bad');
+        save(v);
+      };
       $('#bpScan', m).onclick = () => { close(); openScanner({ mode: 'pickLoc', prompt: 'Scan the sticker of the shelf / room ' + l.name + ' sits in', onLoc: (x) => (x.code === code ? toast('That is this bin\'s own sticker', 'bad') : save(x.code)) }); };
     });
     $('#put').onclick = () => openScanner({ mode: 'put', loc: l, prompt: 'Scan each item you are putting in ' + l.name, onClose: () => render(true) });
