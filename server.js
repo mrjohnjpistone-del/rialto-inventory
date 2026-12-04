@@ -497,6 +497,17 @@ Report ONLY what you can actually see. Never guess a size, brand or number you c
  "period": era/style only if obvious (e.g. "Modern", "1980s military"), else "",
  "condition": "New", "Good", "Fair", "Poor" or "Needs repair" only if clearly visible, else "",
  "confidence": "high" if size and label text are clearly readable, "medium" if partly, "low" if mostly guessed}`;
+// Scripts & prompt books: read the cover, not a garment tag. The title is what people search for.
+const BOOK_PROMPT = `You are cataloguing a theatre's script library. These photos are all ONE script, book or binder (often inside a clear bag).
+The small square sticker with a QR code and a code like BOOK-0012 is the theatre's own inventory sticker: ignore it.
+Report ONLY what you can actually read. Never guess a title or author you cannot read. Return ONLY a JSON object, no other text:
+{"has_tag": true if the title is readable, else false,
+ "name": the play/book title exactly as printed, in normal title case (e.g. "All in the Timing"); "" if not readable,
+ "color": main cover colour,
+ "description": 1-2 sentences: subtitle, author(s), publisher (e.g. Dramatists Play Service, Samuel French), edition type (acting edition, binder, spiral-bound), and anything handwritten or notable (names, show dates, damage),
+ "tags": comma-separated search words: title words, author surname, publisher, genre (comedy, musical, one-acts, Christmas), "script",
+ "condition": "New", "Good", "Fair", "Poor" or "Needs repair" only if clearly visible, else "",
+ "confidence": "high" if the title is clearly readable, "medium" if partly, "low" if mostly guessed}`;
 async function readTag(code, by, manual) {
   const item = findItem(code);
   if (!item || !TAG_KEY || !item.photos.length) return { ok: false, error: 'No photos to read.' };
@@ -511,7 +522,7 @@ async function readTag(code, by, manual) {
       if (buf) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: buf.toString('base64') } });
     }
     if (!content.length) throw new Error('photos not found');
-    content.push({ type: 'text', text: TAG_PROMPT });
+    content.push({ type: 'text', text: /^BOOK-/i.test(item.code) ? BOOK_PROMPT : TAG_PROMPT });
     store.tag_usage.reads++; store.tag_usage.total = (store.tag_usage.total || 0) + 1;
     const r = await fetch(TAG_API, { method: 'POST', headers: { 'x-api-key': TAG_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({ model: TAG_MODEL, max_tokens: 900, messages: [{ role: 'user', content }] }), signal: AbortSignal.timeout(90000) });

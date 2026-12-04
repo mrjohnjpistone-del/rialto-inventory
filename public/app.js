@@ -880,6 +880,7 @@
     const sticky = LS.get('sticky', {});
     v = Object.assign({ category: sticky.category || '', location: sticky.location || '', roles: sticky.roles || [], qty: 1, condition: '' }, v || {});
     if (v.code && deptOf(v.code)) v.fixedDept = deptOf(v.code);
+    if (isBookDept(v) && v.roles === sticky.roles) v.roles = [];   // a script never inherits the last item's show
     return '<label>What is it? *<input id="f_name" required maxlength="120" placeholder="e.g. Red velvet Victorian gown" value="' + esc(v.name || '') + '"></label>' +
       (v.fixedDept ? '<label>Department<input value="' + esc(v.fixedDept.p + ' · ' + v.fixedDept.name) + '" disabled></label><input type="hidden" id="f_category" value="' + esc(v.fixedDept.name) + '">'
         : '<label>Department *<select id="f_category" required>' + opts(depts().map((d) => [d.name, d.p + ' · ' + d.name]), v.category, 'Pick one') + '</select></label>') +
@@ -928,7 +929,7 @@
     return [...new Set((s ? s.characters : []).concat(D.items.flatMap((i) => (i.roles || []).filter((r) => r.show.toLowerCase() === String(show).toLowerCase()).map((r) => r.character))).filter(Boolean))].sort((a, b) => a.localeCompare(b)); };
   // One row = a show drop-down + a character drop-down (with "+ New…" choices to add on the spot).
   function roleRow(r) {
-    const show = (r && r.show) || LS.get('lastShowRole', '');
+    const show = (r && r.show) || '';   // never pre-pick a show: it got stamped on items that weren't in it
     return '<div class="row role" style="gap:6px;margin-bottom:6px;flex-wrap:nowrap">' +
       '<select class="r_show" style="margin:0;flex:1.2;min-width:0">' + showOpts(show) + '</select>' +
       '<select class="r_char" style="margin:0;flex:1;min-width:0">' + charOpts(show, (r && r.character) || '') + '</select>' +
@@ -1023,7 +1024,8 @@
       e.preventDefault(); const b = readFields(view); if (code) b.code = code;
       if (!code && !deptByName(b.category)) { toast('Pick a department.', 'bad'); return; }
       const keep = $('#keep').checked; LS.set('keepOn', keep);
-      LS.set('sticky', keep ? { category: b.category, location: b.location, roles: b.roles || [] } : {});
+      const isBook = /^BOOK$/i.test(((deptByName(b.category) || (code && deptOf(code)) || {}).p) || '');
+      LS.set('sticky', keep ? { category: b.category, location: b.location, roles: isBook ? [] : (b.roles || []) } : {});   // every script is its own show
       $('#sv').disabled = true; $('#sv').textContent = 'Saving…';
       try {
         const r = await api('POST', '/api/items', b); upsert(r.item);
