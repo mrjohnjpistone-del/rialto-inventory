@@ -447,6 +447,12 @@
       '<div class="row" style="margin-bottom:14px"><button class="btn alt sm" id="addPh">📷 Take photo</button><button class="btn alt sm" id="addPhG">From library</button>' +
       (D.tag_reader && it.photos.length ? '<button class="btn alt sm" id="rdTag"' + (it.tag_read && it.tag_read.status === 'reading' ? ' disabled>🏷 Reading tag…' : '>🏷 Read tag' + (it.tag_read ? ' again' : '')) + '</button>' : '') + '</div>' +
       (it.tag_read ? '<p class="muted small" style="margin:-6px 0 12px">' + tagNote(it.tag_read) + '</p>' : '') +
+      // How many: one sticker can stand for a stack of identical things (a packet of 20 scripts). Set it right here, no Edit, no new stickers.
+      '<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px">' +
+        '<span><b>How many</b><br><span class="muted small">identical copies under this one sticker</span></span>' +
+        '<span style="display:flex;gap:6px;align-items:center;flex:none"><button class="btn alt sm" id="qMinus" aria-label="One less">−</button>' +
+        '<input id="qN" type="number" inputmode="numeric" min="0" max="100000" value="' + esc(it.qty == null ? 1 : it.qty) + '" style="width:84px;text-align:center;margin:0">' +
+        '<button class="btn alt sm" id="qPlus" aria-label="One more">+</button></span></div>' +
       ((it.status === 'Checked out' || it.status === 'In a show') ? '<div class="banner"><b>With ' + esc(it.holder) + '</b>' + (it.show ? ' for ' + esc(it.show) : '') + (it.due ? ' · due back ' + esc(it.due) : '') + '</div>' : '') +
       '<div class="row" style="margin-bottom:14px">' +
       ((it.status === 'Checked out' || it.status === 'In a show') ? '<button class="btn ok" id="ci">Check in / returned</button>' : '<button class="btn" id="co">Check out</button>') +
@@ -495,6 +501,14 @@
     if ($('#co')) $('#co').onclick = () => checkout(it);
     if ($('#ci')) $('#ci').onclick = () => checkin(it);
     $('#mv').onclick = () => moveItem(it);
+    { const qn = $('#qN'); let qt = null;
+      const saveQty = async () => { clearTimeout(qt); const q = Math.max(0, Math.min(100000, parseInt(qn.value, 10) || 0)); qn.value = q; if (q === (it.qty == null ? 1 : it.qty)) return;
+        try { const r = await api('PATCH', '/api/items/' + it.code, { qty: q }); upsert(r.item); it.qty = r.item.qty; toast('How many: ' + r.item.qty, 'good'); $('h1', view).innerHTML = esc(it.name) + (it.qty > 1 ? ' <span class="muted">×' + it.qty + '</span>' : ''); }
+        catch (er) { toast(er.message, 'bad'); } };
+      const later = () => { clearTimeout(qt); qt = setTimeout(saveQty, 700); };
+      $('#qMinus').onclick = () => { qn.value = Math.max(0, (parseInt(qn.value, 10) || 0) - 1); later(); };
+      $('#qPlus').onclick = () => { qn.value = (parseInt(qn.value, 10) || 0) + 1; later(); };
+      qn.oninput = later; qn.onchange = saveQty; qn.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); qn.blur(); saveQty(); } }; }
     $('#ed').onclick = () => editForm(it);
     if ($('#fillNow')) $('#fillNow').onclick = () => editForm(it);
     if ($('#fillCopy')) $('#fillCopy').onclick = () => editForm(it, null, true);
