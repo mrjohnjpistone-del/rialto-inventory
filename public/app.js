@@ -1501,7 +1501,10 @@
     x.fillStyle = ink(d.color); x.textBaseline = 'middle';
     const bw = X + w - bx;
     // Band: the department code, big. The organisation name (BOLD THEATRE) gets its own line under the code.
-    fitText(x, d.p, bw * 0.8, band * 0.7); x.textAlign = 'left'; x.fillText(d.p, bx + 12, Y + band / 2 + 2);
+    // Place stickers (bins, shelves, rooms): the band carries the place NAME ("BIN 4"); the LOC code is only small print.
+    const place = isL && thing && thing.name;
+    const btxt = place ? thing.name.toUpperCase() : d.p;
+    fitText(x, btxt, place ? bw - 24 : bw * 0.8, band * 0.7); x.textAlign = 'left'; x.fillText(btxt, bx + 12, Y + band / 2 + 2);
     const org = String(D.settings.label_text || D.settings.org || '').toUpperCase();
     x.fillStyle = '#000';
     for (let rr = 0; rr < n - qz * 2; rr++) for (let c = 0; c < n - qz * 2; c++) if (q.isDark(rr, c)) x.fillRect(qx + (c + qz) * cell, qy + (rr + qz) * cell, cell, cell);
@@ -1509,6 +1512,13 @@
     if (small) {
       fitText(x, code, w - 24, 46); x.textAlign = 'center'; x.fillText(code, X + w / 2, Y + h - 18);
       if (org) { fitText(x, org, w - 30, 22, '900'); x.textBaseline = 'top'; x.fillText(org, X + w / 2, Y + band + 4); x.textBaseline = 'alphabetic'; }
+    }
+    else if (place) {
+      const big = L === PIX_LAYOUTS.big, tx = qx + qs + 16, tw = X + w - pad - tx; x.textAlign = 'left';
+      let ty = Y + band + (big ? 64 : 36);
+      if (thing.area) { x.font = (big ? 46 : 26) + 'px Arial, Helvetica, sans-serif'; for (const line of wrap(x, thing.area, tw, 2)) { x.fillText(line, tx, ty); ty += big ? 54 : 30; } }
+      if (org) { fitText(x, org, tw, big ? 40 : 24, '900'); x.fillText(org, tx, ty); }
+      x.fillStyle = '#5a5a5a'; fitText(x, code, tw, big ? 40 : 24); x.fillText(code, tx, Y + h - (big ? 26 : 14));
     }
     else {
       const tx = qx + qs + 16, tw = X + w - pad - tx; x.textAlign = 'left';
@@ -1577,7 +1587,7 @@
       '<label>Department<select id="lc">' + opts(depts().map((d) => [d.name, d.p + ' · ' + d.name]), '', 'All departments') + '</select></label>' +
       '<label>Added<select id="ld">' + opts([['today', 'Today'], ['7', 'Last 7 days'], ['all', 'Any time']], 'today') + '</select></label>' +
       '<button class="btn big" id="lp">Print these</button><p class="muted small">Or search on the Items page and use "Print stickers for these".</p></div>' +
-      '<div class="card"><h2>3 · Place stickers</h2><p>One per rack, shelf, bin or room. Black band, LOC code, the place name in big letters.</p>' +
+      '<div class="card"><h2>3 · Place stickers</h2><p>One per rack, shelf, bin or room. The place name in big letters on the black band (BIN 10); the LOC code is small print at the bottom.</p>' +
       '<button class="btn big" id="lo"' + (D.locations.length ? '' : ' disabled') + '>Print all ' + D.locations.length + ' place stickers</button></div>' +
       '<div class="card"><h2>Reprint a range</h2><div class="grid2"><label>From<input id="rf" placeholder="COST-0001" autocapitalize="characters"></label><label>How many<input id="rc" type="number" value="14"></label></div><button class="btn alt big" id="rp">Reprint</button></div>' +
       '<div class="card"><h2>Department codes</h2><table style="width:100%;border-collapse:collapse;font-size:.92rem">' +

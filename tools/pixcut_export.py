@@ -142,8 +142,11 @@ def sticker(code, dept, thing, layout, org=''):
         d.rectangle([bx, band - 4, w, band], fill=(17, 17, 17))
     bw = w - bx
     # Band: the department code, big. The organisation name gets its own line under the code.
-    f = fit(d, dept['p'], bw * 0.8, int(band * 0.72), black=True)
-    d.text((bx + 12, band / 2 + 2), dept['p'], font=f, fill=ink(dept['color']), anchor='lm')
+    # Place stickers (bins, shelves, rooms): the band carries the place NAME ("BIN 4"); the LOC code is only small print.
+    place = dept['p'] == 'LOC' and thing and thing.get('name')
+    btxt = thing['name'].upper() if place else dept['p']
+    f = fit(d, btxt, bw - 24 if place else bw * 0.8, int(band * 0.72), black=True)
+    d.text((bx + 12, band / 2 + 2), btxt, font=f, fill=ink(dept['color']), anchor='lm')
     for r, row in enumerate(q.matrix_iter(scale=1, border=qz)):
         for c, dark in enumerate(row):
             if dark:
@@ -154,6 +157,16 @@ def sticker(code, dept, thing, layout, org=''):
         d.text((w / 2, h - 18), code, font=fc, fill=(17, 17, 17), anchor='ms')
         if ORG:
             d.text((w / 2, band + 4), ORG, font=fit(d, ORG, w - 30, 22, black=True), fill=(17, 17, 17), anchor='mt')
+    elif place:
+        tx = qx + qs + 16; tw = w - pad - tx
+        ty = band + (64 if big else 36)
+        if thing.get('area'):
+            fa = font(46 if big else 26)
+            for line in wrap(d, thing['area'], fa, tw, 2):
+                d.text((tx, ty), line, font=fa, fill=(17, 17, 17), anchor='ls'); ty += 54 if big else 30
+        if ORG:
+            d.text((tx, ty), ORG, font=fit(d, ORG, tw, 40 if big else 24, black=True), fill=(17, 17, 17), anchor='ls')
+        d.text((tx, h - (26 if big else 14)), code, font=fit(d, code, tw, 40 if big else 24), fill=(90, 90, 90), anchor='ls')
     else:
         tx = qx + qs + 16; tw = w - pad - tx
         fc = fit(d, code, tw, 96 if big else 58)
