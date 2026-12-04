@@ -327,7 +327,7 @@
       '<select id="falt">' + opts([['undo', 'Temporary — to undo'], ['any', 'Any alteration'], ['perm', 'Permanently altered']], st.alt, 'Alterations: any') + '</select>' +
       '<select id="fdt">' + opts([['need', 'Needs details']], st.details, 'Details: any') + '</select>' +
       '<select id="fo">' + opts([['name', 'A → Z'], ['new', 'Newest'], ['updated', 'Recently changed'], ['code', 'Sticker code']], st.sort) + '</select>' +
-      '</div><div id="showHit"></div><p class="muted small" id="cnt"></p><div class="list" id="res"></div>' +
+      '</div><div id="showHit"></div><div class="row" style="align-items:center;justify-content:space-between;margin:4px 0 6px"><p class="muted small" id="cnt" style="margin:0"></p><span style="display:flex;gap:6px;flex:none"><button class="btn alt sm" data-sa="all">☑ Select all</button><button class="btn alt sm" data-sa="clear">Clear</button></span></div><div class="list" id="res"></div>' +
       '<div class="row" style="margin-top:14px"><button class="btn alt" id="printRes">Print stickers for these</button><button class="btn alt" id="moveRes">Move these into a place…</button><a class="btn alt" href="/api/export.csv">Download spreadsheet</a></div>';
     const sync = () => {
       st.q = $('#bq').value; st.cat = $('#fc').value; st.status = $('#fs').value; st.loc = $('#fl').value; st.photo = $('#fp').value; st.details = $('#fdt').value; st.fit = $('#ffit').value; st.alt = $('#falt').value; st.own = $('#fown').value; st.acq = $('#facq').value; st.sort = $('#fo').value; LS.set('sort', st.sort);
@@ -1251,7 +1251,7 @@
       (kids.length ? '<div class="sect"><h2>' + kids.length + ' bin' + (kids.length === 1 ? '' : 's') + ' / places inside</h2></div><div class="list">' +
         kids.map((k) => '<a class="it" href="/l/' + esc(k.code) + '" data-nav><div class="th">▦</div><div class="bd"><div class="nm">' + esc(k.name) + '</div><div class="mt">' + esc(k.code) + ' · ' +
           D.items.filter((i) => i.location === k.code).length + ' items</div></div></a>').join('') + '</div>' : '') +
-      '<div class="sect"><h2>' + here.length + ' item' + (here.length === 1 ? '' : 's') + ' here</h2></div>' +
+      '<div class="sect"><h2>' + here.length + ' item' + (here.length === 1 ? '' : 's') + ' here</h2>' + (here.length ? '<span style="display:flex;gap:6px;flex:none"><button class="btn alt sm" data-sa="all">☑ Select all</button><button class="btn alt sm" data-sa="clear">Clear</button></span>' : '') + '</div>' +
       '<div class="list">' + here.map((i) => selRow(i)).join('') + '</div>' + (here.length ? '' : '<div class="card empty">Nothing recorded here yet.</div>') +
       (D.role === 'admin' ? '<button class="btn alt sm" id="dl" style="margin-top:16px;color:var(--bad)">Delete this place</button>' : '');
     $('#addHere').onclick = (e) => { e.preventDefault(); const st = LS.get('sticky', {}); st.location = code; LS.set('sticky', st); go('/add'); };
