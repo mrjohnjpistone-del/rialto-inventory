@@ -31,7 +31,8 @@ DPI = 300
 SHEET = (1050, 1980)
 GAP, MARGIN = 60, 24          # px at 300 dpi: 0.2 in between stickers, 0.08 in at the edges
 LAYOUTS = {
-    'std':   dict(w=470, h=270, cols=2, rows=6),    # 1.57 x 0.9 in, 12 per sheet
+    'std':   dict(w=470, h=224, cols=2, rows=7),    # 1.57 x 0.75 in, 14 per sheet (Jay, 2026-12-04)
+    'std12': dict(w=470, h=270, cols=2, rows=6),    # old 1.57 x 0.9 in, 12 per sheet
     'small': dict(w=294, h=294, cols=3, rows=5),    # 0.98 in square, 15 per sheet
     'big':   dict(w=1000, h=560, cols=1, rows=3),   # 3.33 x 1.87 in, places
 }
@@ -122,12 +123,14 @@ def qr_url(code):
 
 def sticker(code, dept, thing, layout, org=''):
     L = LAYOUTS[layout]; w, h = L['w'], L['h']; small = layout == 'small'; big = layout == 'big'
+    compact = not small and not big and h < 250     # 14-per-sheet: 1-module quiet zone (sticker margin adds more), 1-line name
+    qz = 1 if compact else 2
     img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     mask = Image.new('L', (w, h), 0); ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=26, fill=255)
     body = Image.new('RGBA', (w, h), (255, 255, 255, 255)); d = ImageDraw.Draw(body)
     pad = 14; band = 54 if small else 96 if big else 62
     q = segno.make(qr_url(code), error='m', boost_error=False)
-    n = q.symbol_size(border=2)[0]
+    n = q.symbol_size(border=qz)[0]
     avail = h - band - 70 if small else h - pad * 2
     cell = avail // n; qs = cell * n
     qx = (w - qs) // 2 if small else pad
@@ -141,7 +144,7 @@ def sticker(code, dept, thing, layout, org=''):
     # Band: the department code, big. The organisation name gets its own line under the code.
     f = fit(d, dept['p'], bw * 0.8, int(band * 0.72), black=True)
     d.text((bx + 12, band / 2 + 2), dept['p'], font=f, fill=ink(dept['color']), anchor='lm')
-    for r, row in enumerate(q.matrix_iter(scale=1, border=2)):
+    for r, row in enumerate(q.matrix_iter(scale=1, border=qz)):
         for c, dark in enumerate(row):
             if dark:
                 d.rectangle([qx + c * cell, qy + r * cell, qx + (c + 1) * cell - 1, qy + (r + 1) * cell - 1], fill=(0, 0, 0))
@@ -161,12 +164,12 @@ def sticker(code, dept, thing, layout, org=''):
             d.text((tx, ty), ORG, font=fit(d, ORG, tw, 40 if big else 26, black=True), fill=(17, 17, 17), anchor='ls')
         if thing:
             fn = font(52 if big else 28)
-            for line in wrap(d, thing.get('name', ''), fn, tw, 3 if big else 2):
+            for line in wrap(d, thing.get('name', ''), fn, tw, 3 if big else 1 if compact else 2):
                 ty += 62 if big else 33
                 d.text((tx, ty), line, font=fn, fill=(17, 17, 17), anchor='ls')
             if dept['p'] != 'LOC' and thing.get('size'):
-                ty += 44
-                d.text((tx, min(ty, h - 16)), 'Size ' + thing['size'], font=font(34, black=True), fill=(17, 17, 17), anchor='ls')
+                ty += 33 if compact else 44
+                d.text((tx, min(ty, h - 14)), 'Size ' + thing['size'], font=font(28 if compact else 34, black=True), fill=(17, 17, 17), anchor='ls')
         elif dept['p'] != 'LOC':
             d.text((tx, ty + 34), dept['name'], font=fit(d, dept['name'], tw, 24), fill=(85, 85, 85), anchor='ls')
     img.paste(body, (0, 0), mask)

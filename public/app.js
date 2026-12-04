@@ -1415,7 +1415,8 @@
   // In Liene: set the image to W 3.5, H 6.6, X 0.02, Y 0.04 inches.
   const PIX = { W: 1050, H: 1980, DPI: 300, GAP: 60 };
   const PIX_LAYOUTS = {
-    std:   { name: 'Standard 1.57 × 0.9 in — 12 per sheet', w: 470, h: 270, cols: 2, rows: 6 },
+    std:   { name: 'Standard 1.57 × 0.75 in — 14 per sheet', w: 470, h: 224, cols: 2, rows: 7 },
+    std12: { name: 'Old standard 1.57 × 0.9 in — 12 per sheet', w: 470, h: 270, cols: 2, rows: 6 },
     small: { name: 'Small square 0.98 in — 15 per sheet (props, jewelry)', w: 294, h: 294, cols: 3, rows: 5 },
     big:   { name: 'Large 3.33 × 1.87 in — 3 per sheet (racks, shelves, bins)', w: 1000, h: 560, cols: 1, rows: 3 },
   };
@@ -1464,7 +1465,9 @@
     const band = small ? 54 : L === PIX_LAYOUTS.big ? 96 : 62;
     // QR: on wide stickers it fills the full height on the left (biggest possible = easiest scan);
     // the department band runs across the rest of the top. Square stickers: band on top, QR below.
-    const q = qrMake(qrUrl(code)); const n = q.getModuleCount() + 4;
+    const compact = !small && L !== PIX_LAYOUTS.big && h < 250;   // 14 per sheet: 1-module quiet zone, 1-line name
+    const qz = compact ? 1 : 2;
+    const q = qrMake(qrUrl(code)); const n = q.getModuleCount() + qz * 2;
     const avail = small ? h - band - 70 : h - pad * 2;
     const cell = Math.floor(avail / n); const qs = cell * n;
     const qx = small ? X + (w - qs) / 2 : X + pad, qy = small ? Y + band + 8 : Y + (h - qs) / 2;
@@ -1477,7 +1480,7 @@
     fitText(x, d.p, bw * 0.8, band * 0.7); x.textAlign = 'left'; x.fillText(d.p, bx + 12, Y + band / 2 + 2);
     const org = String(D.settings.label_text || D.settings.org || '').toUpperCase();
     x.fillStyle = '#000';
-    for (let rr = 0; rr < n - 4; rr++) for (let c = 0; c < n - 4; c++) if (q.isDark(rr, c)) x.fillRect(qx + (c + 2) * cell, qy + (rr + 2) * cell, cell, cell);
+    for (let rr = 0; rr < n - qz * 2; rr++) for (let c = 0; c < n - qz * 2; c++) if (q.isDark(rr, c)) x.fillRect(qx + (c + qz) * cell, qy + (rr + qz) * cell, cell, cell);
     x.fillStyle = '#111'; x.textBaseline = 'alphabetic';
     if (small) {
       fitText(x, code, w - 24, 46); x.textAlign = 'center'; x.fillText(code, X + w / 2, Y + h - 18);
@@ -1489,8 +1492,8 @@
       if (org) { ty += L === PIX_LAYOUTS.big ? 40 : 30; fitText(x, org, tw, L === PIX_LAYOUTS.big ? 40 : 26, '900'); x.fillText(org, tx, ty); }
       if (thing) {
         const nm = thing.name || ''; x.font = 'bold ' + (L === PIX_LAYOUTS.big ? 52 : 28) + 'px Arial, Helvetica, sans-serif';
-        for (const line of wrap(x, nm, tw, L === PIX_LAYOUTS.big ? 3 : 2)) { ty += L === PIX_LAYOUTS.big ? 62 : 33; x.fillText(line, tx, ty); }
-        if (!isL && thing.size) { x.font = '900 ' + 34 + 'px Arial, Helvetica, sans-serif'; ty += 44; x.fillText('Size ' + thing.size, tx, Math.min(ty, Y + h - 16)); }
+        for (const line of wrap(x, nm, tw, L === PIX_LAYOUTS.big ? 3 : compact ? 1 : 2)) { ty += L === PIX_LAYOUTS.big ? 62 : 33; x.fillText(line, tx, ty); }
+        if (!isL && thing.size) { x.font = '900 ' + (compact ? 28 : 34) + 'px Arial, Helvetica, sans-serif'; ty += compact ? 33 : 44; x.fillText('Size ' + thing.size, tx, Math.min(ty, Y + h - 14)); }
       } else if (!isL) { x.font = 'bold 24px Arial, Helvetica, sans-serif'; x.fillStyle = '#555'; x.fillText(d.name, tx, ty + 36); x.fillText('Scan to add', tx, ty + 66); }
     }
     x.restore();
@@ -1552,7 +1555,7 @@
       '<button class="btn big" id="lp">Print these</button><p class="muted small">Or search on the Items page and use "Print stickers for these".</p></div>' +
       '<div class="card"><h2>3 · Place stickers</h2><p>One per rack, shelf, bin or room. Black band, LOC code, the place name in big letters.</p>' +
       '<button class="btn big" id="lo"' + (D.locations.length ? '' : ' disabled') + '>Print all ' + D.locations.length + ' place stickers</button></div>' +
-      '<div class="card"><h2>Reprint a range</h2><div class="grid2"><label>From<input id="rf" placeholder="COST-0001" autocapitalize="characters"></label><label>How many<input id="rc" type="number" value="12"></label></div><button class="btn alt big" id="rp">Reprint</button></div>' +
+      '<div class="card"><h2>Reprint a range</h2><div class="grid2"><label>From<input id="rf" placeholder="COST-0001" autocapitalize="characters"></label><label>How many<input id="rc" type="number" value="14"></label></div><button class="btn alt big" id="rp">Reprint</button></div>' +
       '<div class="card"><h2>Department codes</h2><table style="width:100%;border-collapse:collapse;font-size:.92rem">' +
       depts().map((d) => '<tr><td style="padding:4px 6px">' + chip(d.p + '-1') + '</td><td style="padding:4px 6px">' + esc(d.name) + '</td><td class="muted" style="padding:4px 6px">' + esc(d.room || '') + '</td></tr>').join('') +
       '<tr><td style="padding:4px 6px">' + chip('LOC-1') + '</td><td style="padding:4px 6px">Places (racks, shelves, bins)</td><td></td></tr></table>' +
@@ -1578,7 +1581,7 @@
     $('#lo').onclick = () => printCodes(D.locations.map((l) => l.code), 'locations');
     $('#rp').onclick = () => {
       const f = normCode($('#rf').value); if (!f) return toast('Use a code like COST-0001', 'bad');
-      const [pfx, n0] = f.split('-'); const c = []; for (let i = 0; i < (Number($('#rc').value) || 12); i++) c.push(pfx + '-' + String(Number(n0) + i).padStart(4, '0'));
+      const [pfx, n0] = f.split('-'); const c = []; for (let i = 0; i < (Number($('#rc').value) || 14); i++) c.push(pfx + '-' + String(Number(n0) + i).padStart(4, '0'));
       printCodes(c, pfx === LOCP ? 'locations' : 'items');
     };
   }
