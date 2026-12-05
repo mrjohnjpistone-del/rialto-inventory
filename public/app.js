@@ -302,7 +302,7 @@
       go(c || (sm.length === 1 && sm[0].toLowerCase() === v.trim().toLowerCase() ? showHref(sm[0]) : '/browse?q=' + encodeURIComponent(v))); } });
   }
 
-  // ── Requests sent from the view-only board link ───────────────────────────
+  // ── Requests sent from the view-only guest link ───────────────────────────
   function requestsHtml() {
     const all = D.requests || [], open = all.filter((r) => r.status === 'New' || r.status === 'Approved');
     if (!all.length) return '';
@@ -1751,12 +1751,12 @@
     return accountsHtml() + '<div class="card"><h3>Invite the crew</h3><p>Print the poster and tape it up, or text people this link (it signs them in):</p>' +
       '<p><input readonly id="jl" value="' + esc(D.base + '/join?k=' + st.crew_key) + '"></p>' +
       '<div class="row"><button class="btn" id="cp">Copy link</button><a class="btn alt" href="/poster" target="_blank">Print crew poster</a></div></div>' +
-      (st.view_key ? '<div class="card"><h3>Board &amp; guest link (view only)</h3><p>Send this to the board or anyone outside the crew. They can look at every item and photo and send a request — they <b>cannot</b> move, check out, edit, sell or remove anything. Requests show up on Home.</p>' +
+      (st.view_key ? '<div class="card"><h3>Guest link (view only)</h3><p>Send this to anyone outside the crew. They can look at every item, its photos and where it is, and send a request — they <b>cannot</b> move, check out, edit, sell or remove anything. Requests show up on Home.</p>' +
         '<p><input readonly id="vl" value="' + esc(D.base + '/join?k=' + st.view_key) + '"></p>' +
-        '<div class="row"><button class="btn" id="cpv">Copy board link</button><a class="btn alt" href="/board" target="_blank">See what they see</a></div>' +
-        (D.me && D.me.manager ? '<p class="muted small" style="margin-top:10px">Board code: <b class="code">' + esc(st.view_key) + '</b>. To shut off the old link, make a new code:</p>' +
-          '<label>New board code (6 or more letters/numbers)<input id="vk" autocapitalize="characters" autocomplete="off" placeholder="type one, or tap Make one for me"></label>' +
-          '<div class="row"><button class="btn alt" type="button" data-gen="vk" data-pre="BOARD-" data-len="5">Make one for me</button><button class="btn" type="button" id="saveVk">Change board code</button></div>' : '') + '</div>' : '') +
+        '<div class="row"><button class="btn" id="cpv">Copy guest link</button><a class="btn alt" href="/guest" target="_blank">See what they see</a></div>' +
+        (D.me && D.me.manager ? '<p class="muted small" style="margin-top:10px">Guest code: <b class="code">' + esc(st.view_key) + '</b>. To shut off the old link, make a new code:</p>' +
+          '<label>New guest code (6 or more letters/numbers)<input id="vk" autocapitalize="characters" autocomplete="off" placeholder="type one, or tap Make one for me"></label>' +
+          '<div class="row"><button class="btn alt" type="button" data-gen="vk" data-pre="GUEST-" data-len="5">Make one for me</button><button class="btn" type="button" id="saveVk">Change guest code</button></div>' : '') + '</div>' : '') +
       (D.me && D.me.manager ?
         '<div class="card"><h3>Change the admin code</h3><p class="muted small">The master admin code gives full owner access from the crew-code box. Change it any time; the old one stops working at once.</p>' +
         '<p>Current: <b class="code">' + esc(st.admin_key) + '</b></p>' +
@@ -1804,7 +1804,7 @@
       } catch (er) { toast(er.message, 'bad'); }
     };
     if ($('#saveAdk')) $('#saveAdk').onclick = () => saveCode('admin_key', 'admin code');
-    if ($('#saveVk')) $('#saveVk').onclick = () => saveCode('view_key', 'board code', ' Send the board the new link from this page.');
+    if ($('#saveVk')) $('#saveVk').onclick = () => saveCode('view_key', 'guest code', ' Send your guests the new link from this page.');
     if ($('#saveCk')) $('#saveCk').onclick = () => saveCode('crew_key', 'crew code', ' Reprint the crew poster (button above) and take down the old one.');
     $('#sf2').onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/api/settings', { title: $('#tt').value, org: $('#og').value, label_text: $('#lt').value, departments: $('#cats').value.split('\n').map((l) => l.split('|').map((s) => s.trim())).filter((a) => a[0]).map(([p, name, room, color]) => ({ p, name, room, color })) }); await load(); render(); toast('Saved', 'good'); } catch (er) { toast(er.message, 'bad'); } };
     $$('[data-restore]').forEach((b) => b.onclick = async () => { try { await api('POST', '/api/restore', { code: b.dataset.restore }); await load(); render(); toast('Restored', 'good'); } catch (er) { toast(er.message, 'bad'); } });

@@ -100,7 +100,7 @@ function freshStore() {
       next_loc: 1,
       crew_key: process.env.CREW_KEY || ('RIALTO-' + randKey(4)),
       admin_key: process.env.ADMIN_KEY || ('ADMIN-' + randKey(8)),
-      view_key: process.env.VIEW_KEY || ('BOARD-' + randKey(5)),   // board / guests: look + request only
+      view_key: process.env.VIEW_KEY || ('GUEST-' + randKey(5)),   // guest link: look + request only
       secret: crypto.randomBytes(32).toString('hex'),   // signs admin session cookies
     },
     items: [],
@@ -109,7 +109,7 @@ function freshStore() {
     pending_photos: [],
     admins: [],          // department-head logins: { id, name, user, salt, hash, ver, manager, must_change }
     shows: [],           // roster: [{ name, characters: [..] }] — picked from on the item form
-    requests: [],        // from the view-only board link: { id, at, name, contact, what_for, need_by, return_by, note, items, status }
+    requests: [],        // from the view-only guest link: { id, at, name, contact, what_for, need_by, return_by, note, items, status }
   };
 }
 
@@ -460,7 +460,7 @@ function applyFields(item, b) {
   }
   return changed;
 }
-// What the board / guest link sees: enough to browse and ask, nothing private (no history, notes, value, holder, source).
+// What the guest link sees: enough to browse and ask, nothing private (no history, notes, value, holder, source).
 const REQ_STATUSES = ['New', 'Approved', 'Declined', 'Done'];
 const CATALOG_FIELDS = ['code', 'name', 'category', 'qty', 'size', 'color', 'fit', 'period', 'condition', 'tags', 'description', 'photos', 'roles',
   'for_sale', 'sale_price', 'for_rent', 'rent_rate', 'for_loan', 'loan_terms'];
@@ -474,6 +474,7 @@ function catalogOut(r) {
     items: store.items.filter((i) => i.status !== 'Retired' && !i.needs_details).map((i) => {
       const o = {}; CATALOG_FIELDS.forEach((f) => { if (i[f] != null && i[f] !== '') o[f] = i[f]; });
       o.place = i.location ? placePath(i.location) : '';
+      if (i.sublocation) o.spot = i.sublocation;
       o.available = !['Checked out', 'In a show', 'Missing', 'Needs repair', 'Retired'].includes(i.status);
       o.status = o.available ? 'Available' : (i.status === 'Missing' ? 'Missing' : 'In use');
       return o;
@@ -761,7 +762,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (k && store.settings.view_key && k === store.settings.view_key.toUpperCase()) {
         setKeyCookie(res, store.settings.view_key);
-        res.writeHead(302, { Location: '/board' }); return res.end();
+        res.writeHead(302, { Location: '/guest' }); return res.end();
       }
       loginFailed(jip);
       return sendHtml(res, loginPage('That join link is out of date. Ask for the current crew code.'), 401);
@@ -794,7 +795,7 @@ const server = http.createServer(async (req, res) => {
       if (!restoreDone) return p === '/login' ? sendHtml(res, loginPage('Starting up. Try again in a few seconds.'), 503) : sendJson(res, 503, { error: 'Starting up. Try again in a few seconds.', starting: true });
       if (key && store.settings.view_key && key === store.settings.view_key.toUpperCase()) {
         setKeyCookie(res, store.settings.view_key);
-        if (p === '/login') { res.writeHead(303, { Location: '/board' }); return res.end(); }
+        if (p === '/login') { res.writeHead(303, { Location: '/guest' }); return res.end(); }
         return sendJson(res, 200, { ok: true, role: 'viewer' });
       }
       const ok = key && (key === store.settings.crew_key.toUpperCase() || key === store.settings.admin_key.toUpperCase());
@@ -826,13 +827,14 @@ const server = http.createServer(async (req, res) => {
     const r = role(req);
 
     // Pages
-    if (method === 'GET' && (p === '/board' || p === '/board.js')) {
+    if (method === 'GET' && p === '/board') { res.writeHead(302, { Location: '/guest' }); return res.end(); }   // first name of the guest page
+    if (method === 'GET' && (p === '/guest' || p === '/guest.js')) {
       if (!r) return sendHtml(res, loginPage(''));
-      return serveStatic(res, p === '/board' ? 'board.html' : 'board.js') || sendHtml(res, 'missing board', 500);
+      return serveStatic(res, p === '/guest' ? 'guest.html' : 'guest.js') || sendHtml(res, 'missing guest page', 500);
     }
     if (method === 'GET' && (APP_ROUTES.test(p))) {
       if (!r) return sendHtml(res, loginPage(''));
-      if (r === 'viewer') { res.writeHead(302, { Location: '/board' }); return res.end(); }
+      if (r === 'viewer') { res.writeHead(302, { Location: '/guest' }); return res.end(); }
       return serveStatic(res, 'index.html') || sendHtml(res, 'missing index', 500);
     }
     if (method === 'GET' && (p === '/app.js' || p.startsWith('/vendor/'))) {
@@ -869,7 +871,7 @@ const server = http.createServer(async (req, res) => {
     const by = who(req);
     const isAdmin = r === 'admin';
 
-    // ── Board / guest link: read the catalog, send a request. Nothing else. ──
+    // ── Guest link: read the catalog, send a request. Nothing else. ──
     if (method === 'GET' && p === '/api/catalog') return sendJson(res, 200, catalogOut(r));
     if (method === 'POST' && p === '/api/requests') {
       const ip = clientIp(req);
@@ -1366,12 +1368,12 @@ const server = http.createServer(async (req, res) => {
         for (const i of store.items) { const d = out.find((o) => o.p === prefixOf(i.code)); if (d) i.category = d.name; }
         st.departments = out;
       }
-      if ((b.crew_key != null || b.admin_key != null || b.view_key != null) && !isManager(req)) return sendJson(res, 403, { error: 'Only the inventory owner can change the crew, board or master codes.' });
-      if (b.view_key != null) { const k = s(b.view_key, 40).toUpperCase(); if (k.length < 6) return sendJson(res, 400, { error: 'Board code: at least 6 characters.' }); st.view_key = k; }
+      if ((b.crew_key != null || b.admin_key != null || b.view_key != null) && !isManager(req)) return sendJson(res, 403, { error: 'Only the inventory owner can change the crew, guest or master codes.' });
+      if (b.view_key != null) { const k = s(b.view_key, 40).toUpperCase(); if (k.length < 6) return sendJson(res, 400, { error: 'Guest code: at least 6 characters.' }); st.view_key = k; }
       if (b.crew_key != null) { const k = s(b.crew_key, 40).toUpperCase(); if (k.length < 6) return sendJson(res, 400, { error: 'Crew code: at least 6 characters.' }); st.crew_key = k; st.crew_key_rotated = true; }
       if (b.admin_key != null) { const k = s(b.admin_key, 40).toUpperCase(); if (k.length < 8) return sendJson(res, 400, { error: 'Admin code: at least 8 characters.' }); st.admin_key = k; st.admin_key_rotated = true; setKeyCookie(res, k); }
       if (st.crew_key === st.admin_key) return sendJson(res, 400, { error: 'Crew and admin codes must differ.' });
-      if (st.view_key === st.crew_key || st.view_key === st.admin_key) return sendJson(res, 400, { error: 'The board code must differ from the crew and admin codes.' });
+      if (st.view_key === st.crew_key || st.view_key === st.admin_key) return sendJson(res, 400, { error: 'The guest code must differ from the crew and admin codes.' });
       save(); broadcast({ t: 'settings' }); return sendJson(res, 200, { ok: true });
     }
     if (method === 'POST' && p === '/api/forget') { store.removed = []; save(); return sendJson(res, 200, { ok: true }); }

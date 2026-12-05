@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#9b1c22">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="/icon.svg">
+<title>Rialto Inventory — Browse &amp; request</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+  .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+  .bcard { background: var(--card, #fff); border: 1px solid var(--line, #ddd); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; cursor: pointer; }
+  .bcard .ph { aspect-ratio: 1 / 1; background: #eee center / cover no-repeat; display: flex; align-items: center; justify-content: center; color: #999; font-size: 2rem; }
+  .bcard .tx { padding: 8px 10px 10px; font-size: .9rem; line-height: 1.25; }
+  .bcard .tx b { display: block; }
+  .bcard.on { outline: 3px solid var(--brand, #9b1c22); }
+  .tagline { font-size: .78rem; color: #666; }
+  .where { font-size: .78rem; color: #333; display: block; margin-top: 3px; }
+  .wherebig { font-size: 1.05rem; background: #f4efe4; border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+  .av { color: var(--ok, #1a7f37); font-weight: 700; } .na { color: #a33; font-weight: 700; }
+  #basket { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 30; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  .bigph { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 10px; background: #f3f3f3; }
+  .thumbs { display: flex; gap: 6px; overflow-x: auto; margin: 6px 0; }
+  .thumbs img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; cursor: pointer; }
+  main#view { padding-bottom: 90px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="home" href="/guest"><span id="title">Rialto Inventory</span></a>
+  <span class="small" style="color:#fff;opacity:.85">View &amp; request</span>
+</header>
+<main id="view"><p class="muted">Loading…</p></main>
+<script src="/guest.js"></script>
+</body>
+</html>
