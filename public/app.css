@@ -122,3 +122,5 @@ dl.facts dt{color:var(--muted);font-size:.88rem}dl.facts dd{margin:0;font-weight
 #selbar .btn.alt{background:#fff;color:#111}
 .check .th{width:44px;height:44px;border-radius:8px;background:var(--bg) center/cover no-repeat;flex:none;display:flex;align-items:center;justify-content:center;color:var(--muted)}
 @media print{.sbox,#selbar{display:none!important}}
+/* A faded toast must never swallow taps on the button underneath it (the update bar stays tappable). */
+.toast{pointer-events:none}#updbar{pointer-events:auto}

@@ -16,7 +16,7 @@ function start(cmdDir, env) {
   return p;
 }
 async function up(url) { for (let i = 0; i < 50; i++) { try { const r = await fetch(url); if (r.ok) return; } catch (e) { /* not yet */ } await wait(150); } throw new Error('no boot ' + url); }
-const invEnv = (dir) => ({ PORT: INV_PORT, DATA_DIR: dir, CREW_KEY: 'CREW-TEST', ADMIN_KEY: 'ADMIN-TESTKEY',
+const invEnv = (dir) => ({ PORT: INV_PORT, DATA_DIR: dir, CREW_KEY: 'CREW-TEST', ADMIN_KEY: 'ADMIN-TESTKEY', VIEW_KEY: 'BOARD-TEST',
   BACKUP_URL: 'http://localhost:' + AUD_PORT + '/api/blob/rialto-inventory', BACKUP_FILES_URL: 'http://localhost:' + AUD_PORT + '/api/file', BACKUP_KEY: BLOB });
 let cookie = '';
 async function call(method, p, body, extra) {
@@ -244,6 +244,42 @@ const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////
     r = await call('POST', '/api/items/FURN-0051/links', { code: 'FURN-0050', action: 'remove' });
     ok(r.s === 200 && !r.j.item.links.length && !r.j.other.links.length, 'unlinking clears both sides');
     await call('DELETE', '/api/items/FURN-0050'); await call('DELETE', '/api/items/FURN-0051');
+
+    // Board / guest link: look + request only
+    {
+      const crewCookie = cookie;
+      const before = JSON.stringify(((await call('GET', '/api/data')).j.items.find((i) => i.code === 'COST-0001')) || {});
+      r = await call('GET', '/join?k=board-test'); ok(r.s === 302 && r.h.get('location') === '/board', 'board join link goes to /board');
+      cookie = (r.h.get('set-cookie') || '').split(';')[0];
+      r = await call('GET', '/'); ok(r.s === 302 && r.h.get('location') === '/board', 'board visitor is sent to the board page, not the crew app');
+      r = await call('GET', '/board'); ok(r.s === 200 && r.t.includes('board.js'), 'board page loads');
+      r = await call('GET', '/api/catalog'); const cat = r.j || {};
+      ok(r.s === 200 && cat.role === 'viewer' && cat.items.some((i) => i.code === 'COST-0001'), 'board sees the catalog');
+      const c1 = (cat.items || []).find((i) => i.code === 'COST-0001') || {};
+      ok(!('history' in c1) && !('notes' in c1) && !('value' in c1) && !('holder' in c1), 'catalog hides history, notes, value, holder');
+      r = await call('GET', '/api/data'); ok(r.s === 403, 'board cannot read the crew data');
+      r = await call('PATCH', '/api/items/COST-0001', { name: 'hacked' }); ok(r.s === 403, 'board cannot edit');
+      r = await call('POST', '/api/items/COST-0001/move', { location: 'LOC-0002' }); ok(r.s === 403, 'board cannot move');
+      r = await call('POST', '/api/items/COST-0001/checkout', { holder: 'x' }); ok(r.s === 403, 'board cannot check out');
+      r = await call('DELETE', '/api/items/COST-0001'); ok(r.s === 403, 'board cannot remove');
+      r = await call('POST', '/api/items', { name: 'x', category: 'Costumes' }); ok(r.s === 403, 'board cannot add');
+      r = await call('POST', '/api/settings', { title: 'x' }); ok(r.s === 403, 'board cannot change settings');
+      r = await call('GET', '/print?codes=COST-0001'); ok(r.s === 200 && r.t.includes('Crew code'), 'board cannot print stickers');
+      r = await call('POST', '/api/requests', { name: 'Board Member', contact: '555-0100', items: ['COST-0001'] }, { 'x-rialto': '' }); ok(r.s === 403, 'request needs x-rialto (CSRF)');
+      r = await call('POST', '/api/requests', { name: '', contact: '555', items: ['COST-0001'] }); ok(r.s === 400, 'request needs a name');
+      r = await call('POST', '/api/requests', { name: 'Board Member', contact: '555-0100', what_for: 'Gala', items: ['COST-0001', 'NOPE-9999'] });
+      ok(r.s === 200 && r.j.id, 'board sends a request');
+      const rid = r.j && r.j.id;
+      r = await call('POST', '/api/login', { key: 'CREW-TEST' }); cookie = (r.h.get('set-cookie') || '').split(';')[0];
+      r = await call('GET', '/api/data'); const rq = (r.j.requests || [])[0] || {};
+      ok(rq.id === rid && rq.status === 'New' && rq.items.length === 1 && rq.items[0].code === 'COST-0001' && rq.what_for === 'Gala', 'crew sees the request: ' + JSON.stringify(rq));
+      ok(r.j.settings.view_key === undefined, 'crew is not shown the board code');
+      r = await call('PATCH', '/api/requests/' + rid, { status: 'Approved' }); ok(r.s === 200 && r.j.requests[0].status === 'Approved' && r.j.requests[0].handled_by === 'Tester', 'crew approves a request');
+      r = await call('DELETE', '/api/requests/' + rid); ok(r.s === 403, 'crew cannot delete a request');
+      cookie = crewCookie;
+      r = await call('GET', '/api/data'); ok(JSON.stringify(r.j.items.find((i) => i.code === 'COST-0001') || {}) === before, 'item unchanged by the board');
+      ok(r.j.role !== 'admin' || r.j.settings.view_key === 'BOARD-TEST', 'admin sees the board code');
+    }
 
     // Prompt books always belong to a show
     r = await call('POST', '/api/items', { code: 'BOOK-0009', name: 'SM prompt book' });

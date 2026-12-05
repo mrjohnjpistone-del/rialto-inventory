@@ -131,7 +131,7 @@
         else if (m.t === 'del') D.items = D.items.filter((x) => x.code !== m.code);
         else if (m.t === 'loc') upsertLoc(m.loc);
         else if (m.t === 'shows') D.shows = m.shows;
-        else if (m.t === 'reload' || m.t === 'settings') await load();
+        else if (m.t === 'reload' || m.t === 'settings' || m.t === 'requests') await load();
         if (!editing && !scanner && !typing()) render(true);
       };
     };
@@ -276,6 +276,7 @@
       (welcome ? '<div class="banner">You are in. Scan any sticker with your camera, or use the red Scan button.</div>' : '') +
       (D.admins || []).filter((a) => a.reset_requested).map((a) => '<div class="banner" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>' + esc(a.name) + '</b> (' + esc(a.user) + ') forgot their password · ' + esc(when(a.reset_requested)) + '</span>' +
         '<button class="btn sm" data-pwreset="' + esc(a.id) + '">Make new password</button></div>').join('') +
+      requestsHtml() +
       '<div class="search"><input id="q" type="search" placeholder="Search everything — name, color, size, code…" enterkeyhint="search"></div>' +
       '<div class="tiles">' +
       '<button class="tile hero" id="scanT"><span class="ic">⌗</span><div><b>Scan a sticker</b><br><span>Opens the item — or starts a new one if the sticker is blank</span></div></button>' +
@@ -295,9 +296,37 @@
       (recentList.length ? '<div class="list">' + recentList.map((i) => rowHtml(i, '<div class="mt">' + esc((i.history[0] || {}).action || '') + ' · ' + esc(i.updated_by || '') + ' · ' + esc(when(i.updated_at)) + '</div>')).join('') + '</div>'
         : '<div class="card empty">Nothing yet. Tap <b>Scan a sticker</b> on a blank label, or <b>Add item</b>, to start.</div>');
     $('#scanT').onclick = () => openScanner({ mode: 'go' });
+    wireRequests();
     $('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') {
       const v = e.target.value, c = codeTarget(v), sm = showMatches(v);
       go(c || (sm.length === 1 && sm[0].toLowerCase() === v.trim().toLowerCase() ? showHref(sm[0]) : '/browse?q=' + encodeURIComponent(v))); } });
+  }
+
+  // ── Requests sent from the view-only board link ───────────────────────────
+  function requestsHtml() {
+    const all = D.requests || [], open = all.filter((r) => r.status === 'New' || r.status === 'Approved');
+    if (!all.length) return '';
+    const showAll = LS.get('reqAll', false), list = showAll ? all.slice(0, 40) : open;
+    return '<div class="card"><div class="sect" style="margin:0 0 6px"><h2 style="margin:0">Requests (' + open.length + ' open)</h2>' +
+      '<button class="btn alt sm" id="reqAll">' + (showAll ? 'Open only' : 'Show all') + '</button></div>' +
+      (list.length ? list.map((r) => '<div style="border-top:1px solid var(--line);padding:8px 0">' +
+        '<b>' + esc(r.name) + '</b> · ' + esc(r.contact) + ' <span class="pill ' + (r.status === 'New' ? 'Missing' : r.status === 'Approved' ? 'Available' : '') + '">' + esc(r.status) + '</span>' +
+        '<div class="muted small">' + esc(when(r.at)) + (r.what_for ? ' · for ' + esc(r.what_for) : '') + (r.need_by ? ' · need by ' + esc(r.need_by) : '') + (r.return_by ? ' · back by ' + esc(r.return_by) : '') + '</div>' +
+        '<div class="small">' + r.items.map((x) => '<a href="/i/' + esc(x.code) + '" data-nav>' + esc(x.name) + '</a>' + (x.qty > 1 ? ' ×' + x.qty : '')).join(', ') + '</div>' +
+        (r.note ? '<div class="small" style="margin-top:3px">“' + esc(r.note) + '”</div>' : '') +
+        (r.handled_by ? '<div class="muted small">' + esc(r.status) + ' by ' + esc(r.handled_by) + ' · ' + esc(when(r.handled_at)) + '</div>' : '') +
+        '<div class="row" style="margin-top:6px">' + ['Approved', 'Declined', 'Done'].filter((x) => x !== r.status).map((x) =>
+          '<button class="btn ' + (x === 'Approved' ? '' : 'alt ') + 'sm" data-rq="' + esc(r.id) + '" data-st="' + x + '">' + (x === 'Approved' ? 'Approve' : x === 'Declined' ? 'Decline' : 'Mark done') + '</button>').join('') +
+        (D.role === 'admin' ? '<button class="btn alt sm" data-rqdel="' + esc(r.id) + '">Delete</button>' : '') + '</div></div>').join('')
+        : '<p class="muted small">No open requests.</p>') + '</div>';
+  }
+  function wireRequests() {
+    if ($('#reqAll')) $('#reqAll').onclick = () => { LS.set('reqAll', !LS.get('reqAll', false)); render(true); };
+    $$('[data-rq]').forEach((b) => b.onclick = async () => {
+      try { const r = await api('PATCH', '/api/requests/' + b.dataset.rq, { status: b.dataset.st }); D.requests = r.requests; render(true); toast('Request: ' + b.dataset.st, 'good'); } catch (er) { toast(er.message, 'bad'); } });
+    $$('[data-rqdel]').forEach((b) => b.onclick = async () => {
+      if (!confirm('Delete this request?')) return;
+      try { const r = await api('DELETE', '/api/requests/' + b.dataset.rqdel); D.requests = r.requests; render(true); } catch (er) { toast(er.message, 'bad'); } });
   }
 
   function recent() {
@@ -1722,6 +1751,12 @@
     return accountsHtml() + '<div class="card"><h3>Invite the crew</h3><p>Print the poster and tape it up, or text people this link (it signs them in):</p>' +
       '<p><input readonly id="jl" value="' + esc(D.base + '/join?k=' + st.crew_key) + '"></p>' +
       '<div class="row"><button class="btn" id="cp">Copy link</button><a class="btn alt" href="/poster" target="_blank">Print crew poster</a></div></div>' +
+      (st.view_key ? '<div class="card"><h3>Board &amp; guest link (view only)</h3><p>Send this to the board or anyone outside the crew. They can look at every item and photo and send a request — they <b>cannot</b> move, check out, edit, sell or remove anything. Requests show up on Home.</p>' +
+        '<p><input readonly id="vl" value="' + esc(D.base + '/join?k=' + st.view_key) + '"></p>' +
+        '<div class="row"><button class="btn" id="cpv">Copy board link</button><a class="btn alt" href="/board" target="_blank">See what they see</a></div>' +
+        (D.me && D.me.manager ? '<p class="muted small" style="margin-top:10px">Board code: <b class="code">' + esc(st.view_key) + '</b>. To shut off the old link, make a new code:</p>' +
+          '<label>New board code (6 or more letters/numbers)<input id="vk" autocapitalize="characters" autocomplete="off" placeholder="type one, or tap Make one for me"></label>' +
+          '<div class="row"><button class="btn alt" type="button" data-gen="vk" data-pre="BOARD-" data-len="5">Make one for me</button><button class="btn" type="button" id="saveVk">Change board code</button></div>' : '') + '</div>' : '') +
       (D.me && D.me.manager ?
         '<div class="card"><h3>Change the admin code</h3><p class="muted small">The master admin code gives full owner access from the crew-code box. Change it any time; the old one stops working at once.</p>' +
         '<p>Current: <b class="code">' + esc(st.admin_key) + '</b></p>' +
@@ -1753,13 +1788,14 @@
       try { const r = await api('POST', '/api/admins', { name: $('#nan').value, user: $('#nau').value, manager: $('#nam').checked }); await load(); render(); showTemp(r.admin, r.temp_password); }
       catch (er) { toast(er.message, 'bad'); }
     };
+    if ($('#cpv')) $('#cpv').onclick = () => { const i = $('#vl'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(() => toast('Copied', 'good'), () => document.execCommand('copy')); };
     $('#cp').onclick = () => { const i = $('#jl'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(() => toast('Copied', 'good'), () => document.execCommand('copy')); };
     $$('[data-gen]').forEach((b) => b.onclick = () => {
       const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const r = new Uint32Array(+b.dataset.len); crypto.getRandomValues(r);
       $('#' + b.dataset.gen).value = b.dataset.pre + Array.from(r, (n) => A[n % A.length]).join('');
     });
     const saveCode = async (field, label, extra) => {
-      const v = $('#' + (field === 'admin_key' ? 'adk' : 'ck')).value.trim().toUpperCase();
+      const v = $('#' + (field === 'admin_key' ? 'adk' : field === 'view_key' ? 'vk' : 'ck')).value.trim().toUpperCase();
       if (!v) return toast('Type a new code or tap Make one for me.', 'bad');
       if (!confirm('Change the ' + label + ' to ' + v + '?\nThe old one stops working right away.')) return;
       try {
@@ -1768,6 +1804,7 @@
       } catch (er) { toast(er.message, 'bad'); }
     };
     if ($('#saveAdk')) $('#saveAdk').onclick = () => saveCode('admin_key', 'admin code');
+    if ($('#saveVk')) $('#saveVk').onclick = () => saveCode('view_key', 'board code', ' Send the board the new link from this page.');
     if ($('#saveCk')) $('#saveCk').onclick = () => saveCode('crew_key', 'crew code', ' Reprint the crew poster (button above) and take down the old one.');
     $('#sf2').onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/api/settings', { title: $('#tt').value, org: $('#og').value, label_text: $('#lt').value, departments: $('#cats').value.split('\n').map((l) => l.split('|').map((s) => s.trim())).filter((a) => a[0]).map(([p, name, room, color]) => ({ p, name, room, color })) }); await load(); render(); toast('Saved', 'good'); } catch (er) { toast(er.message, 'bad'); } };
     $$('[data-restore]').forEach((b) => b.onclick = async () => { try { await api('POST', '/api/restore', { code: b.dataset.restore }); await load(); render(); toast('Restored', 'good'); } catch (er) { toast(er.message, 'bad'); } });
